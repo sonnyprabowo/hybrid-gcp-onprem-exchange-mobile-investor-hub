@@ -1,0 +1,140 @@
+name: CD Keyless OIDC WIF Deploy
+
+on:
+  workflow_dispatch:
+    inputs:
+      environment:
+        description: "Target deployment environment (sandbox or prod)"
+        required: true
+        default: sandbox
+        type: choice
+        options:
+          - sandbox
+          - prod
+      action:
+        description: "Terraform lifecycle action"
+        required: true
+        default: plan
+        type: choice
+        options:
+          - plan
+          - apply
+          - destroy
+  schedule:
+    - cron: "0 3 * * *"
+
+permissions:
+  contents: read
+  id-token: write
+
+concurrency:
+  group: cd-oidc-wif-deploy-${{ github.ref }}
+  cancel-in-progress: false
+
+jobs:
+  offline-preview-guard:
+    name: Fork-Safe Offline Preview Guard ($0.00/mo No-Op)
+    runs-on: ubuntu-latest
+    if: ${{ vars.ENABLE_WIF_DEPLOY != 'true' }}
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683 # v4.2.2
+        with:
+          persist-credentials: false
+
+      - name: Confirm $0.00/mo fork-safe offline preview no-op
+        run: |
+          set -euo pipefail
+          echo "ENABLE_WIF_DEPLOY is not 'true'; executing $0.00/mo fork-safe offline preview only."
+          bash scripts/deploy.sh --verb preview --plane all --env offline --json
+          bash scripts/teardown.sh --verb preview --env offline --json
+
+  wif-terraform-deploy:
+    name: Keyless OIDC WIF GCP Terraform Lifecycle
+    runs-on: ubuntu-latest
+    if: ${{ vars.ENABLE_WIF_DEPLOY == 'true' && github.event_name == 'workflow_dispatch' }}
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683 # v4.2.2
+        with:
+          persist-credentials: false
+
+      - name: Authenticate to GCP via Keyless OIDC WIF
+        uses: google-github-actions/auth@71f986410dfbc7added4569d411d040a91dc6935 # v2.1.8
+        with:
+          workload_identity_provider: ${{ vars.GCP_WORKLOAD_IDENTITY_PROVIDER }}
+          service_account: ${{ vars.GCP_WIF_SERVICE_ACCOUNT }}
+          token_format: access_token
+          access_token_lifetime: 3600s
+
+      - name: Set up Terraform
+        uses: hashicorp/setup-terraform@b9cd54a3c349d3f38e8881555d616ced269862dd # v3.1.2
+        with:
+          terraform_wrapper: false
+
+      - name: Execute Terraform lifecycle action via WIF
+        env:
+          ENABLE_WIF_DEPLOY: ${{ vars.ENABLE_WIF_DEPLOY }}
+          ENABLE_LIVE_INFRA: "1"
+          TARGET_ENV: ${{ inputs.environment }}
+          TARGET_ACTION: ${{ inputs.action }}
+          TF_VAR_project_id: ${{ vars.GCP_PROJECT_ID }}
+          TF_VAR_billing_account_id: ${{ vars.GCP_BILLING_ACCOUNT_ID }}
+          TF_VAR_github_repository: ${{ github.repository }}
+          GCP_PROJECT_ID: ${{ vars.GCP_PROJECT_ID }}
+        run: |
+          set -euo pipefail
+          if [[ "${TARGET_ENV}" == "prod" && "${TARGET_ACTION}" == "destroy" ]]; then
+            echo "ERR_PROD_DELETION_PROTECTED: prod destroy is blocked" >&2
+            exit 1
+          fi
+          if [[ "${TARGET_ACTION}" == "destroy" ]]; then
+            bash scripts/teardown.sh --verb destroy --env "${TARGET_ENV}" --confirm-live --json
+          else
+            for stack in infra/gcp infra/ecosystem infra/onprem; do
+              terraform -chdir="${stack}" init -input=false
+              case "${TARGET_ACTION}" in
+                plan)
+                  terraform -chdir="${stack}" plan -input=false -var="environment=${TARGET_ENV}"
+                  ;;
+                apply)
+                  terraform -chdir="${stack}" apply -auto-approve -input=false -var="environment=${TARGET_ENV}"
+                  ;;
+              esac
+            done
+          fi
+
+  nightly-sandbox-teardown:
+    name: Nightly Cron Sandbox Teardown (env=sandbox)
+    runs-on: ubuntu-latest
+    if: ${{ vars.ENABLE_WIF_DEPLOY == 'true' && github.event_name == 'schedule' }}
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683 # v4.2.2
+        with:
+          persist-credentials: false
+
+      - name: Authenticate to GCP via Keyless OIDC WIF
+        uses: google-github-actions/auth@71f986410dfbc7added4569d411d040a91dc6935 # v2.1.8
+        with:
+          workload_identity_provider: ${{ vars.GCP_WORKLOAD_IDENTITY_PROVIDER }}
+          service_account: ${{ vars.GCP_WIF_SERVICE_ACCOUNT }}
+          token_format: access_token
+          access_token_lifetime: 3600s
+
+      - name: Set up Terraform
+        uses: hashicorp/setup-terraform@b9cd54a3c349d3f38e8881555d616ced269862dd # v3.1.2
+        with:
+          terraform_wrapper: false
+
+      - name: Execute scheduled sandbox teardown and verify zero leftovers
+        env:
+          ENABLE_WIF_DEPLOY: ${{ vars.ENABLE_WIF_DEPLOY }}
+          ENABLE_LIVE_INFRA: "1"
+          TF_VAR_project_id: ${{ vars.GCP_PROJECT_ID }}
+          TF_VAR_billing_account_id: ${{ vars.GCP_BILLING_ACCOUNT_ID }}
+          TF_VAR_github_repository: ${{ github.repository }}
+          GCP_PROJECT_ID: ${{ vars.GCP_PROJECT_ID }}
+        run: |
+          set -euo pipefail
+          bash scripts/teardown.sh --verb destroy --env sandbox --confirm-live --json

@@ -1,0 +1,180 @@
+name: CI Validate & Lint
+
+on:
+  push:
+    branches:
+      - main
+  pull_request:
+    branches:
+      - main
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ci-validate-lint-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  rust-and-go-services:
+    name: Rust Cargo Test & Go Vet/Test ($0.00/mo Offline)
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683 # v4.2.2
+        with:
+          persist-credentials: false
+
+      - name: Set up Rust toolchain
+        uses: dtolnay/rust-toolchain@b273c1738b0a170a83f039d705e1a036c675055f # stable
+        with:
+          toolchain: stable
+
+      - name: Set up Go 1.24
+        uses: actions/setup-go@f111f3307d8850f501ac008e886eec1fd1932a34 # v5.3.0
+        with:
+          go-version: "1.24"
+          cache: false
+
+      - name: Run Rust cargo test across workspace crates
+        run: |
+          set -euo pipefail
+          crates="$(find . -maxdepth 4 -name Cargo.toml -not -path '*/node_modules/*' -exec dirname {} \;)"
+          if [[ -n "${crates}" ]]; then
+            for crate in ${crates}; do
+              echo "=== cargo test: ${crate} ==="
+              (cd "${crate}" && cargo test --locked || cargo test)
+            done
+          else
+            echo "No Cargo.toml targets discovered yet."
+          fi
+
+      - name: Run Go go vet and go test across modules
+        run: |
+          set -euo pipefail
+          mods="$(find . -maxdepth 4 -name go.mod -not -path '*/node_modules/*' -exec dirname {} \;)"
+          if [[ -n "${mods}" ]]; then
+            for mod in ${mods}; do
+              echo "=== go vet & go test: ${mod} ==="
+              (cd "${mod}" && go vet ./... && go test ./...)
+            done
+          else
+            echo "No go.mod targets discovered yet."
+          fi
+
+  mobile-expo-and-a11y:
+    name: Expo Mobile Tests & Playwright Accessibility
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683 # v4.2.2
+        with:
+          persist-credentials: false
+
+      - name: Set up Node.js 22
+        uses: actions/setup-node@cdca7365b2dabc8aad0a88e767d98e1f56c35622 # v4.4.0
+        with:
+          node-version: "22"
+
+      - name: Run Expo npm test and Playwright a11y checks
+        run: |
+          set -euo pipefail
+          if [[ -f "app/mobile-investor-app/package.json" ]]; then
+            (
+              cd app/mobile-investor-app
+              npm ci --no-audit --no-fund || npm install --no-audit --no-fund
+              npm run build:web
+              npm test
+            )
+            npm --prefix tests/e2e install --no-save --no-audit --no-fund @playwright/test@1.51.1 @axe-core/playwright@4.10.1
+            ./tests/e2e/node_modules/.bin/playwright install --with-deps chromium
+            ./tests/e2e/node_modules/.bin/playwright test tests/e2e/investor-hub.spec.ts --reporter=list
+          else
+            echo "No app/mobile-investor-app/package.json discovered yet."
+          fi
+
+  terraform-kustomize-policy:
+    name: Terraform Validate, TFLint, Checkov & Kustomize
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683 # v4.2.2
+        with:
+          persist-credentials: false
+
+      - name: Set up Python 3.12
+        uses: actions/setup-python@8d9ed9ac5c53483de85588cdf95a591a75ab9f55 # v5.5.0
+        with:
+          python-version: "3.12"
+
+      - name: Set up Terraform
+        uses: hashicorp/setup-terraform@b9cd54a3c349d3f38e8881555d616ced269862dd # v3.1.2
+        with:
+          terraform_wrapper: false
+
+      - name: Install Checkov, TFLint, and PyYAML
+        run: |
+          set -euo pipefail
+          python3 -m pip install --no-cache-dir checkov==3.4.12 PyYAML==6.0.3
+          curl -sSfL https://raw.githubusercontent.com/terraform-linters/tflint/v0.55.1/install_linux.sh | bash
+
+      - name: Validate Terraform stacks offline (gcp, ecosystem, onprem)
+        run: |
+          set -euo pipefail
+          tmp_root="$(mktemp -d)"
+          trap 'rm -rf "${tmp_root}"' EXIT
+          mkdir -p "${tmp_root}/infra"
+          for stack in infra/gcp infra/ecosystem infra/onprem; do
+            echo "=== Terraform fmt & validate: ${stack} ==="
+            terraform -chdir="${stack}" fmt -check -recursive
+            cp -R "${stack}" "${tmp_root}/${stack}"
+            terraform -chdir="${tmp_root}/${stack}" init -backend=false -input=false
+            terraform -chdir="${tmp_root}/${stack}" validate
+          done
+
+      - name: Run TFLint and Checkov across infra/
+        run: |
+          set -euo pipefail
+          tflint --chdir=infra/gcp --format compact
+          checkov -d infra --framework terraform --compact --quiet
+
+      - name: Render Kustomize base and GCP overlays
+        run: |
+          set -euo pipefail
+          for overlay in k8s/base k8s/overlays/gcp-primary-mobile k8s/overlays/gcp-dr-mobile; do
+            echo "=== kubectl kustomize: ${overlay} ==="
+            kubectl kustomize "${overlay}" >/dev/null
+          done
+
+  python-pytest-and-cli-twins:
+    name: Python Pytest Suite & Bash CLI Twins
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683 # v4.2.2
+        with:
+          persist-credentials: false
+
+      - name: Set up Python 3.12
+        uses: actions/setup-python@8d9ed9ac5c53483de85588cdf95a591a75ab9f55 # v5.5.0
+        with:
+          python-version: "3.12"
+
+      - name: Set up Terraform
+        uses: hashicorp/setup-terraform@b9cd54a3c349d3f38e8881555d616ced269862dd # v3.1.2
+        with:
+          terraform_wrapper: false
+
+      - name: Install Python test dependencies
+        run: python3 -m pip install --no-cache-dir pytest==8.3.5 PyYAML==6.0.3
+
+      - name: Run pytest suite
+        run: python3 -B -X utf8 -m pytest tests/ -v
+
+      - name: Verify Bash CLI twins in offline mode
+        run: |
+          set -euo pipefail
+          bash scripts/verify_local.sh --verb preview --env offline --json
+          bash scripts/deploy.sh --verb preview --plane all --env offline --json
+          bash scripts/teardown.sh --verb destroy --env offline --json
