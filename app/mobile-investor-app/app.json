@@ -1,0 +1,53 @@
+{
+  "expo": {
+    "name": "Archipelago Investor Hub",
+    "slug": "archipelago-investor-hub",
+    "version": "1.0.0",
+    "scheme": "archipelago-hub",
+    "orientation": "portrait",
+    "userInterfaceStyle": "automatic",
+    "ios": {
+      "bundleIdentifier": "com.example.mobile.investorhub",
+      "supportsTablet": true,
+      "associatedDomains": [
+        "applinks:mobile.example.com"
+      ]
+    },
+    "android": {
+      "package": "com.example.mobile.investorhub",
+      "intentFilters": [
+        {
+          "action": "VIEW",
+          "autoVerify": true,
+          "data": [
+            {
+              "scheme": "https",
+              "host": "mobile.example.com"
+            }
+          ],
+          "category": [
+            "BROWSABLE",
+            "DEFAULT"
+          ]
+        }
+      ]
+    },
+    "web": {
+      "bundler": "metro",
+      "output": "static",
+      "name": "Archipelago Investor Hub",
+      "shortName": "Archipelago",
+      "themeColor": "#0d1117",
+      "backgroundColor": "#0d1117"
+    },
+    "extra": {
+      "apiBaseUrl": "https://mobile.example.com",
+      "exchange": "ARCHIPELAGO-EX",
+      "appCheckProviders": {
+        "ios": "appAttest",
+        "android": "playIntegrity",
+        "web": "recaptchaEnterprise"
+      }
+    }
+  }
+}

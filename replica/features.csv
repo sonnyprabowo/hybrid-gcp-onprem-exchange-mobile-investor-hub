@@ -1,0 +1,13 @@
+feature,area,priority,original,clone,notes
+Live running market tape with delta WebSocket stream,Running Tape,must,yes,yes,Streams synthetic ACME/NOVA/HELIOS ticks with sequence numbers
+Interactive sector heatmap with sector filter,Sector Heatmap,must,yes,yes,Filters sectors and drills down to selected ticker
+Free-float concentration tier explorer,Free Float,must,yes,yes,Displays concentration tiers and registry snapshot date
+Net broker-flow breakdown by bucket,Broker Flow,must,yes,yes,Shows institutional and retail buy/sell/net turnover
+Investor watchlists with OCC conflict handling,Watchlists,must,yes,yes,Supports add/remove ticker up to max limit with version check
+Price and corporate-action alert manager,Alerts,must,yes,yes,Creates toggles and deletes alert rules with validation
+Regional degraded-cache stale banner,Resilience,must,yes,yes,Displays aria-live polite banner with UTC fallback timestamp
+DSAR JSON data export and account erasure,Privacy,must,yes,yes,Exports watchlist/alert JSON and executes erasure confirmation
+WCAG 2.2 AA dark and light theme toggle,Accessibility,must,yes,yes,All foreground/background token pairs meet >=4.5:1 or >=3.0:1
+Keyboard navigation and focus-visible rings,Accessibility,must,yes,yes,Skip link tablist navigation and zero keyboard traps
+Pseudo-localization layout resilience,Localization,should,yes,yes,Supports en-US and pseudo-en without clipping
+Local companion offline market simulator,Developer Experience,could,yes,yes,Serves local synthetic snapshots for offline testing

@@ -1,0 +1,290 @@
+name: exchange-investor-hub-local
+
+networks:
+  onprem_net:
+    driver: bridge
+    ipam:
+      config:
+        - subnet: "10.140.0.0/16"
+  gcp_primary_net:
+    driver: bridge
+    ipam:
+      config:
+        - subnet: "10.70.0.0/16"
+  gcp_dr_net:
+    driver: bridge
+    ipam:
+      config:
+        - subnet: "10.71.0.0/16"
+
+services:
+  redpanda:
+    image: redpandadata/redpanda:v24.3.1
+    command:
+      - redpanda
+      - start
+      - --overprovisioned
+      - --smp
+      - "1"
+      - --memory
+      - 512M
+      - --reserve-memory
+      - 0M
+      - --node-id
+      - "0"
+      - --kafka-addr
+      - internal://0.0.0.0:9092,external://0.0.0.0:19092
+      - --advertise-kafka-addr
+      - internal://redpanda:9092,external://localhost:19092
+      - --pandaproxy-addr
+      - internal://0.0.0.0:8082
+      - --advertise-pandaproxy-addr
+      - internal://redpanda:8082
+    ports:
+      - "19092:19092"
+      - "9644:9644"
+    networks:
+      - onprem_net
+    healthcheck:
+      test: ["CMD", "rpk", "cluster", "health"]
+      interval: 15s
+      timeout: 5s
+      retries: 5
+
+  clickhouse:
+    image: clickhouse/clickhouse-server:24.8-alpine
+    ports:
+      - "8123:8123"
+      - "9000:9000"
+    networks:
+      - onprem_net
+    healthcheck:
+      test: ["CMD", "clickhouse-client", "--query", "SELECT 1"]
+      interval: 15s
+      timeout: 5s
+      retries: 5
+
+  mongodb:
+    image: mongo:7.0.15
+    ports:
+      - "27017:27017"
+    networks:
+      - gcp_primary_net
+      - gcp_dr_net
+    healthcheck:
+      test: ["CMD", "mongosh", "--eval", "db.adminCommand('ping')"]
+      interval: 15s
+      timeout: 5s
+      retries: 5
+
+  redis-primary:
+    image: redis:7.4.1-alpine
+    command: ["redis-server", "--save", "", "--appendonly", "no"]
+    ports:
+      - "6379:6379"
+    networks:
+      - gcp_primary_net
+    healthcheck:
+      test: ["CMD", "redis-cli", "ping"]
+      interval: 10s
+      timeout: 3s
+      retries: 5
+
+  redis-dr:
+    image: redis:7.4.1-alpine
+    command: ["redis-server", "--save", "", "--appendonly", "no"]
+    ports:
+      - "6380:6379"
+    networks:
+      - gcp_dr_net
+    healthcheck:
+      test: ["CMD", "redis-cli", "ping"]
+      interval: 10s
+      timeout: 3s
+      retries: 5
+
+  frr:
+    image: quay.io/frrouting/frr:10.1.1
+    cap_add:
+      - NET_ADMIN
+      - NET_RAW
+      - SYS_ADMIN
+    volumes:
+      - ./frr/bgpd.conf:/etc/frr/bgpd.conf:ro
+      - ./frr/daemons:/etc/frr/daemons:ro
+    networks:
+      - onprem_net
+      - gcp_primary_net
+      - gcp_dr_net
+    healthcheck:
+      test: ["CMD", "vtysh", "-c", "show bgp summary"]
+      interval: 15s
+      timeout: 5s
+      retries: 5
+
+  prometheus:
+    image: prom/prometheus:v2.55.1
+    command:
+      - "--config.file=/etc/prometheus/prometheus.yml"
+      - "--storage.tsdb.path=/prometheus"
+      - "--web.enable-lifecycle"
+    tmpfs:
+      - "/prometheus:rw,uid=65534,gid=65534,mode=0750"
+    volumes:
+      - ./lgtm/prometheus.yml:/etc/prometheus/prometheus.yml:ro
+    ports:
+      - "9090:9090"
+    networks:
+      - onprem_net
+      - gcp_primary_net
+    healthcheck:
+      test: ["CMD", "promtool", "check", "config", "/etc/prometheus/prometheus.yml"]
+      interval: 15s
+      timeout: 5s
+      retries: 5
+
+  loki:
+    image: grafana/loki:3.2.1
+    command: ["-config.file=/etc/loki/local-config.yaml"]
+    volumes:
+      - ./lgtm/loki-config.yaml:/etc/loki/local-config.yaml:ro
+    ports:
+      - "3100:3100"
+    networks:
+      - gcp_primary_net
+    healthcheck:
+      test: ["CMD", "/usr/bin/loki", "-version"]
+      interval: 15s
+      timeout: 5s
+      retries: 5
+
+  tempo:
+    image: grafana/tempo:2.6.1
+    command: ["-config.file=/etc/tempo.yaml"]
+    volumes:
+      - ./lgtm/tempo.yaml:/etc/tempo.yaml:ro
+    ports:
+      - "3200:3200"
+      - "4317:4317"
+    networks:
+      - gcp_primary_net
+    healthcheck:
+      test: ["CMD", "/tempo", "-version"]
+      interval: 15s
+      timeout: 5s
+      retries: 5
+
+  grafana:
+    image: grafana/grafana:11.3.1
+    environment:
+      GF_AUTH_ANONYMOUS_ENABLED: "true"
+      GF_AUTH_ANONYMOUS_ORG_ROLE: "Admin"
+    volumes:
+      - ./lgtm/datasources.yaml:/etc/grafana/provisioning/datasources/datasources.yaml:ro
+    ports:
+      - "3000:3000"
+    networks:
+      - gcp_primary_net
+    depends_on:
+      prometheus:
+        condition: service_healthy
+      loki:
+        condition: service_healthy
+      tempo:
+        condition: service_healthy
+    healthcheck:
+      test: ["CMD", "grafana", "cli", "--version"]
+      interval: 15s
+      timeout: 5s
+      retries: 5
+
+  onprem-feed-sim:
+    build:
+      context: ./onprem-feed-sim
+      dockerfile: Dockerfile
+    environment:
+      KAFKA_BROKERS: "redpanda:9092"
+      CLICKHOUSE_URL: "http://clickhouse:8123"
+    networks:
+      - onprem_net
+    depends_on:
+      redpanda:
+        condition: service_healthy
+      clickhouse:
+        condition: service_healthy
+    healthcheck:
+      test: ["CMD", "python", "-B", "-X", "utf8", "/app/concentrator.py", "--healthcheck"]
+      interval: 15s
+      timeout: 5s
+      retries: 3
+
+  registry-mask-bridge:
+    build:
+      context: ../app/registry-mask-bridge
+      dockerfile: Dockerfile
+    environment:
+      KAFKA_BROKERS: "redpanda:9092"
+      REDIS_ADDR: "redis-primary:6379"
+    networks:
+      - onprem_net
+      - gcp_primary_net
+    depends_on:
+      redpanda:
+        condition: service_healthy
+      redis-primary:
+        condition: service_healthy
+    healthcheck:
+      test: ["CMD", "python", "-B", "-X", "utf8", "/app/registry-mask-bridge/main.py", "--healthcheck"]
+      interval: 15s
+      timeout: 5s
+      retries: 3
+
+  delta-ws-gateway:
+    build:
+      context: ../app/delta-ws-gateway
+      dockerfile: Dockerfile
+    environment:
+      LISTEN_ADDR: "0.0.0.0:8080"
+      REGION: "us-central1"
+      REDIS_ADDR: "redis-primary:6379"
+      REDIS_TIMEOUT_MS: "2000"
+      RUST_LOG: "info"
+    ports:
+      - "8080:8080"
+    networks:
+      - gcp_primary_net
+    depends_on:
+      redis-primary:
+        condition: service_healthy
+
+  heatmap-freefloat-bff:
+    build:
+      context: ../app/heatmap-freefloat-bff
+      dockerfile: Dockerfile
+    environment:
+      LISTEN_ADDR: "0.0.0.0:8081"
+      REGION: "us-central1"
+      REDIS_ADDR: "redis-primary:6379"
+    ports:
+      - "8081:8081"
+    networks:
+      - gcp_primary_net
+    depends_on:
+      redis-primary:
+        condition: service_healthy
+
+  push-alert-dispatcher:
+    build:
+      context: ../app/push-alert-dispatcher
+      dockerfile: Dockerfile
+    environment:
+      LISTEN_ADDR: "0.0.0.0:8082"
+      REGION: "us-central1"
+      MONGO_URI: "mongodb://mongodb:27017"
+    ports:
+      - "8082:8082"
+    networks:
+      - gcp_primary_net
+    depends_on:
+      mongodb:
+        condition: service_healthy

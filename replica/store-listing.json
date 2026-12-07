@@ -1,0 +1,24 @@
+{
+  "avoid": [
+    "Bloomberg",
+    "Yahoo Finance",
+    "Robinhood",
+    "TradingView",
+    "Nasdaq",
+    "NYSE",
+    "Indonesia Stock Exchange"
+  ],
+  "app_store": {
+    "name": "Archipelago Investor Hub",
+    "subtitle": "Market Analytics & Watchlists",
+    "promotional_text": "Track live running tape, sector heatmaps, free-float concentration, and custom price alerts on mobile.example.com.",
+    "description": "Archipelago Investor Hub delivers read-only equity market analytics, interactive sector heatmaps, free-float concentration breakdowns, and net broker-flow visibility in an accessible mobile workspace.\n\nKey capabilities:\n- Running Tape: Follow real-time price and volume updates for synthetic tickers including ACME, NOVA, and HELIOS.\n- Sector Heatmap: Filter market sectors and drill down into individual ticker performance.\n- Free-Float Explorer: Inspect shareholding concentration tiers and registry snapshot dates.\n- Broker Flow: Compare institutional and retail net turnover across sessions.\n- Watchlists & Alerts: Organize watchlists and manage threshold alerts synced via mobile.example.com.\n- Accessibility First: Full WCAG 2.2 AA contrast in dark and light themes with keyboard and screen-reader support.",
+    "keywords": "stocks,heatmap,alerts,equities,tape,float,broker,portfolio,sectors,screener",
+    "whats_new": "Added WCAG 2.2 AA dark and light theme tokens, aria-live degraded-cache status announcements, and improved keyboard navigation across analytics tabs."
+  },
+  "google_play": {
+    "title": "Archipelago Investor Hub",
+    "short_description": "Read-only market tape, sector heatmap, float concentration, and alerts.",
+    "full_description": "Archipelago Investor Hub provides read-only market analytics and investor watchlists built for clarity and accessibility.\n\nExplore:\n- Running Tape for live price, change, and volume updates (ACME, NOVA, HELIOS).\n- Interactive Sector Heatmap with sector filtering and drilldowns.\n- Free-Float Concentration Explorer with registry snapshot dates.\n- Net Broker-Flow tables comparing buy, sell, and net turnover.\n- Synced Watchlists and Threshold Alerts powered by mobile.example.com.\n- Degraded-cache resilience with clear stale-snapshot banners and full keyboard navigation."
+  }
+}
