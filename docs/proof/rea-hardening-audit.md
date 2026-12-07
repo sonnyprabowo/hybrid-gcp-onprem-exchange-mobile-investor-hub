@@ -36,8 +36,8 @@ Static inspection of the built Web/PWA bundle (`app/mobile-investor-app/dist/`) 
 
 | Artifact | Size (bytes) | SHA-256 | Exposure Check Result |
 |---|---:|---|---|
-| `app.bundle.js` | `33,344` | `106ea35cb64a741aed10ddfadcdcae00e254d907c16dda02fda0a4405ba80567` | Zero credential markers, zero `sourceMappingURL`, zero `console.debug` / `debugger` |
-| `index.html` | `6,549` | `c7f0e045c9a2a5886f916a1fc304cadc94de69405f54f64aee29c41493598682` | Valid `<html lang="en">`, relative `./manifest.json` & `./app.bundle.js`, zero inline secrets |
+| `app.bundle.js` | `33,459` | `d2927eba1f232ed687cb88b2a5a61cee20de23851c2662c6c9d2a184d0507eb6` | Zero credential markers, zero `sourceMappingURL`, zero `console.debug` / `debugger` |
+| `index.html` | `6,564` | `47d330c72db8bc6abecb8be26db8fcf475ef56d61dbc5350dbd4bae42691d86e` | Valid `<html lang="en">`, relative `./manifest.json` & `./app.bundle.js`, zero inline secrets |
 | `manifest.json` | `301` | `47d4965c46d35f827b9244a161d4e3a1e536c25049330cdca911982e25d678ab` | Valid JSON (`Archipelago Investor Hub`, `display: "standalone"`, `start_url: "/"`) |
 
 Key static bundle findings:

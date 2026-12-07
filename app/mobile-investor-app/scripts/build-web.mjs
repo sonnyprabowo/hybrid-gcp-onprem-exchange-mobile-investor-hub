@@ -250,8 +250,8 @@ const indexHtml = `<!DOCTYPE html>
           <p id="app-subtitle" class="subtitle">Read-only market analytics and investor watchlists</p>
         </div>
         <div class="toolbar">
-          <button type="button" id="theme-toggle" aria-label="Switch theme">Dark</button>
-          <button type="button" id="locale-toggle" aria-label="Switch language">en-US</button>
+          <button type="button" id="theme-toggle" aria-label="Dark - Switch theme">Dark</button>
+          <button type="button" id="locale-toggle" aria-label="en-US - Switch language">en-US</button>
         </div>
       </div>
     </header>
@@ -459,12 +459,14 @@ const bundleJs = `(function () {
     if (title) title.textContent = t("app.title");
     if (subtitle) subtitle.textContent = t("app.subtitle");
     if (themeBtn) {
-      themeBtn.setAttribute("aria-label", t("theme.toggleLabel"));
-      themeBtn.textContent = t(state.theme === "dark" ? "theme.dark" : "theme.light");
+      var themeLabel = t(state.theme === "dark" ? "theme.dark" : "theme.light");
+      themeBtn.textContent = themeLabel;
+      themeBtn.setAttribute("aria-label", themeLabel + " - " + t("theme.toggleLabel"));
     }
     if (localeBtn) {
-      localeBtn.setAttribute("aria-label", t("locale.toggleLabel"));
-      localeBtn.textContent = t(state.locale === "en-US" ? "locale.enUS" : "locale.pseudoEn");
+      var localeLabel = t(state.locale === "en-US" ? "locale.enUS" : "locale.pseudoEn");
+      localeBtn.textContent = localeLabel;
+      localeBtn.setAttribute("aria-label", localeLabel + " - " + t("locale.toggleLabel"));
     }
     if (nav) nav.setAttribute("aria-label", t("nav.landmarkLabel"));
     if (main) main.setAttribute("aria-label", t("a11y.mainRegionLabel"));
