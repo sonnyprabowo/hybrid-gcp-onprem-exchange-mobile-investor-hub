@@ -821,7 +821,7 @@ def test_docker_daemon_off_gate_reports_truthfully(tmp_path: Path) -> None:
         (shim_dir / "docker.cmd").write_text("@echo off\r\necho Cannot connect to the Docker daemon 1>&2\r\nexit /b 1\r\n", encoding="utf-8")
     else:
         shim_path = shim_dir / "docker"
-        shim_path.write_text("#!/usr/bin/env sh\necho 'Cannot connect to the Docker daemon' >&2\nexit 1\n", encoding="utf-8")
+        shim_path.write_text("#!/bin/sh\necho 'Cannot connect to the Docker daemon' >&2\nexit 1\n", encoding="utf-8")
         shim_path.chmod(0o755)
 
     stopped_env = os.environ.copy()

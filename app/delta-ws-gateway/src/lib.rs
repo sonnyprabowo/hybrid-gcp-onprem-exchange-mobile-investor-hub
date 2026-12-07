@@ -11,6 +11,7 @@ use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::{Arc, RwLock};
 use std::time::{SystemTime, UNIX_EPOCH};
 
+use axum::extract::ws::rejection::WebSocketUpgradeRejection;
 use axum::extract::ws::{CloseFrame, Message, WebSocket, WebSocketUpgrade};
 use axum::extract::{Query, State};
 use axum::http::{HeaderMap, StatusCode};
@@ -707,7 +708,7 @@ async fn ws_quotes_handler(
     State(state): State<GatewayState>,
     headers: HeaderMap,
     Query(query): Query<WsQuotesQuery>,
-    ws: WebSocketUpgrade,
+    ws: Result<WebSocketUpgrade, WebSocketUpgradeRejection>,
 ) -> Response {
     let scrubbed = scrub_headers(&headers);
     let now = current_epoch_secs();
@@ -766,6 +767,11 @@ async fn ws_quotes_handler(
         headers = ?scrubbed,
         "accepted attested websocket upgrade"
     );
+
+    let ws = match ws {
+        Ok(upgrade) => upgrade,
+        Err(rejection) => return rejection.into_response(),
+    };
 
     ws.max_frame_size(MAX_FRAME_BYTES)
         .max_message_size(MAX_FRAME_BYTES)

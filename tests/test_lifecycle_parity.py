@@ -27,9 +27,9 @@ VERIFIED_ACTION_SHAS = {
     "actions/checkout": "11bd71901bbe5b1630ceea73d27597364c9af683",
     "actions/setup-go": "f111f3307d8850f501ac008e886eec1fd1932a34",
     "actions/setup-python": "8d9ed9ac5c53483de85588cdf95a591a75ab9f55",
-    "actions/setup-node": "cdca7365b2dabc8aad0a88e767d98e1f56c35622",
+    "actions/setup-node": "49933ea5288caeca8642d1e84afbd3f7d6820020",
     "hashicorp/setup-terraform": "b9cd54a3c349d3f38e8881555d616ced269862dd",
-    "dtolnay/rust-toolchain": "b273c1738b0a170a83f039d705e1a036c675055f",
+    "dtolnay/rust-toolchain": "39008827e6b4319a349e9a42dfc90579dd25f1ca",
     "google-github-actions/auth": "71f986410dfbc7added4569d411d040a91dc6935",
 }
 
