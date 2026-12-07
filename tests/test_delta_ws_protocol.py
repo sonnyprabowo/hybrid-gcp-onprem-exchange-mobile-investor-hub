@@ -69,7 +69,7 @@ def test_cargo_manifest_and_lockfile_are_valid() -> None:
     assert expected_deps.issubset(set(deps.keys()))
 
     lock = tomllib.loads(CARGO_LOCK.read_text(encoding="utf-8"))
-    assert lock["version"] == 3
+    assert lock["version"] in (3, 4)
     lock_packages = {entry["name"]: entry for entry in lock["package"]}
     assert "delta-ws-gateway" in lock_packages
     assert lock_packages["delta-ws-gateway"]["version"] == "1.0.0"

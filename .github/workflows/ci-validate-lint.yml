@@ -87,7 +87,7 @@ jobs:
               npm run build:web
               npm test
             )
-            npm --prefix tests/e2e install --no-save --no-audit --no-fund @playwright/test@1.51.1 @axe-core/playwright@4.10.1
+            npm --prefix tests/e2e install --no-save --no-audit --no-fund @playwright/test@1.65.2 @axe-core/playwright@4.14.1
             ./tests/e2e/node_modules/.bin/playwright install --with-deps chromium
             ./tests/e2e/node_modules/.bin/playwright test tests/e2e/investor-hub.spec.ts --reporter=list
           else
