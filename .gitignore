@@ -1,0 +1,31 @@
+# Python
+__pycache__/
+*.py[cod]
+.pytest_cache/
+.venv/
+
+# Terraform / OpenTofu
+**/.terraform/
+*.tfstate
+*.tfstate.*
+*.tfvars
+!*.tfvars.example
+crash.log
+
+# Node / Expo / Playwright
+node_modules/
+app/mobile-investor-app/.expo/
+app/mobile-investor-app/dist/
+playwright-report/
+test-results/
+
+# Rust / Go build outputs
+app/delta-ws-gateway/target/
+*.exe
+*.out
+dist-bin/
+
+# Secrets & Environment
+.env
+.env.*
+!.env.example
