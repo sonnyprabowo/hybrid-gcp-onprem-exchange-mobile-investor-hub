@@ -1,0 +1,77 @@
+syntax = "proto3";
+
+package archipelago.deltaws.v1;
+
+option go_package = "github.com/example/exchange-mobile-investor-hub/contracts/deltawsv1;deltawsv1";
+
+// DeltaPayload carries incremental price and volume changes in integer basis points.
+message DeltaPayload {
+  int64 last_bp = 1;
+  int64 bid_bp = 2;
+  int64 ask_bp = 3;
+  int64 vol_delta = 4;
+}
+
+// DeltaEnvelope represents a single Delta-WS v1 market update frame.
+// Expected invariants:
+//   - schema_version: "v1"
+//   - exchange: "ARCHIPELAGO-EX"
+//   - max outbound/inbound frame size: 65536 bytes (close code 1009 on exceed)
+message DeltaEnvelope {
+  string schema_version = 1;
+  uint64 seq_id = 2;
+  string exchange = 3;
+  string ticker = 4;
+  DeltaPayload delta = 5;
+  string stale_as_of = 6;
+  uint64 resume_from_seq = 7;
+  string ts_utc = 8;
+}
+
+// SubscribeRequest registers up to 100 tickers per WebSocket connection.
+message SubscribeRequest {
+  string schema_version = 1;
+  repeated string tickers = 2;
+  uint64 resume_from_seq = 3;
+}
+
+// ResumeFromSeqRequest requests gapless replay starting at resume_from_seq + 1.
+message ResumeFromSeqRequest {
+  string schema_version = 1;
+  uint64 resume_from_seq = 2;
+  repeated string tickers = 3;
+}
+
+// Heartbeat carries periodic connection liveness and sequence watermarks.
+message Heartbeat {
+  string schema_version = 1;
+  uint64 latest_seq_id = 2;
+  string ts_utc = 3;
+  bool stale = 4;
+  string stale_as_of = 5;
+}
+
+// FrameError communicates bounded protocol errors prior to socket close (for example 1009 frame too large).
+message FrameError {
+  uint32 code = 1;
+  uint32 ws_close_code = 2;
+  string message = 3;
+}
+
+// ClientFrame wraps inbound client control messages bounded to <= 65536 bytes.
+message ClientFrame {
+  oneof payload {
+    SubscribeRequest subscribe = 1;
+    ResumeFromSeqRequest resume = 2;
+    Heartbeat heartbeat = 3;
+  }
+}
+
+// ServerFrame wraps outbound server market and control frames.
+message ServerFrame {
+  oneof payload {
+    DeltaEnvelope delta = 1;
+    Heartbeat heartbeat = 2;
+    FrameError error = 3;
+  }
+}

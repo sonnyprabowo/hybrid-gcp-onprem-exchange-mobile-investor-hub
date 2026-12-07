@@ -1,0 +1,19 @@
+project_id                = "prj-mobile-investor-sandbox"
+billing_account_id        = "01ABCD-23EFGH-45IJKL"
+environment               = "sandbox"
+primary_region            = "us-central1"
+dr_region                 = "us-east4"
+enable_4_tunnel_full_mesh = false
+onprem_peer_ip            = "198.51.100.11"
+onprem_peer_ip_secondary  = "198.51.100.12"
+onprem_asn                = 65200
+gcp_asn                   = 65210
+github_repository         = "example-org/hybrid-gcp-onprem-exchange-mobile-investor-hub"
+budget_alert_email        = "finops-alerts@example.com"
+sandbox_monthly_budget_usd = 50
+
+common_labels = {
+  app        = "exchange-mobile-investor-hub"
+  env        = "sandbox"
+  managed_by = "terraform"
+}

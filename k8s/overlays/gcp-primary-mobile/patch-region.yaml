@@ -1,0 +1,78 @@
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: delta-ws-gateway
+  namespace: exchange-mobile-hub
+spec:
+  template:
+    spec:
+      containers:
+        - name: delta-ws-gateway
+          env:
+            - name: REGION
+              value: "us-central1"
+            - name: REDIS_ADDR
+              value: "10.70.64.10:6379"
+---
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: heatmap-freefloat-bff
+  namespace: exchange-mobile-hub
+spec:
+  template:
+    spec:
+      containers:
+        - name: heatmap-freefloat-bff
+          env:
+            - name: REGION
+              value: "us-central1"
+            - name: REDIS_ADDR
+              value: "10.70.64.10:6379"
+            - name: ATLAS_PSC_VIP
+              value: "10.70.240.10"
+            - name: CLICKHOUSE_PSC_VIP
+              value: "10.70.240.20"
+---
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: push-alert-dispatcher
+  namespace: exchange-mobile-hub
+spec:
+  template:
+    spec:
+      containers:
+        - name: push-alert-dispatcher
+          env:
+            - name: REGION
+              value: "us-central1"
+            - name: ATLAS_PSC_VIP
+              value: "10.70.240.10"
+---
+apiVersion: autoscaling/v2
+kind: HorizontalPodAutoscaler
+metadata:
+  name: delta-ws-gateway
+  namespace: exchange-mobile-hub
+spec:
+  minReplicas: 4
+  maxReplicas: 20
+---
+apiVersion: autoscaling/v2
+kind: HorizontalPodAutoscaler
+metadata:
+  name: heatmap-freefloat-bff
+  namespace: exchange-mobile-hub
+spec:
+  minReplicas: 4
+  maxReplicas: 16
+---
+apiVersion: autoscaling/v2
+kind: HorizontalPodAutoscaler
+metadata:
+  name: push-alert-dispatcher
+  namespace: exchange-mobile-hub
+spec:
+  minReplicas: 3
+  maxReplicas: 10

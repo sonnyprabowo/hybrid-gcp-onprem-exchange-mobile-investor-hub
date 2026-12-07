@@ -1,0 +1,1146 @@
+openapi: "3.1.0"
+info:
+  title: ARCHIPELAGO-EX Mobile Investor Hub API
+  version: "1.0.0"
+  summary: Read-only market analytics, authenticated investor watchlists, alert rules, and DSAR endpoints.
+  description: |
+    Versioned HTTP REST contract for the ARCHIPELAGO-EX Mobile Investor Hub.
+    Public market endpoints require Firebase App Check attestation.
+    Personal investor state endpoints require both Firebase App Check attestation and OIDC Bearer authentication.
+    Order entry, trade execution, custody, and payment routes are explicitly excluded.
+  license:
+    name: Apache-2.0
+    identifier: Apache-2.0
+servers:
+  - url: https://mobile.example.com
+    description: Public anycast edge endpoint
+  - url: https://mobile.example.internal
+    description: Internal regional service endpoint
+tags:
+  - name: Health
+    description: Regional liveness and isolated readiness probes
+  - name: MarketData
+    description: Attested read-only sector heatmaps, free-float concentration, and broker-flow analytics
+  - name: InvestorState
+    description: Authenticated investor watchlists and price/corporate-action alert rules
+  - name: Privacy
+    description: Data Subject Access Request export and hard-delete cascade endpoints
+paths:
+  /api/v1/healthz:
+    get:
+      tags:
+        - Health
+      operationId: getHealthz
+      summary: Regional liveness probe
+      description: Lightweight local process liveness check for edge load-balancer probing.
+      security: []
+      responses:
+        "200":
+          description: Service process is alive
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/HealthStatus"
+  /api/v1/readyz:
+    get:
+      tags:
+        - Health
+      operationId: getReadyz
+      summary: Per-region readiness probe
+      description: |
+        Evaluates readiness strictly for the local GCP region without poisoning peer regional readiness.
+        Reports degraded mode when upstream analytical dependencies stall while regional Redis fallback remains healthy.
+      security: []
+      responses:
+        "200":
+          description: Regional backend is ready to serve live or degraded cached traffic
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ReadinessStatus"
+        "503":
+          description: Local region is unable to serve traffic
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorResponse"
+  /api/v1/heatmaps:
+    get:
+      tags:
+        - MarketData
+      operationId: getHeatmaps
+      summary: Query sector market heatmaps
+      description: |
+        Returns aggregated sector heatmap entries for ARCHIPELAGO-EX tickers.
+        Includes stale and stale_as_of fields when serving regional Redis fallback cache.
+      security:
+        - FirebaseAppCheck: []
+      parameters:
+        - name: sector
+          in: query
+          required: false
+          description: Optional sector filter (for example Technology, Energy, Industrials).
+          schema:
+            type: string
+            minLength: 1
+            maxLength: 64
+        - name: limit
+          in: query
+          required: false
+          description: Maximum number of heatmap entries to return (bounded at 100).
+          schema:
+            type: integer
+            minimum: 1
+            maximum: 100
+            default: 50
+      responses:
+        "200":
+          description: Sector heatmap response
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/HeatmapResponse"
+        "400":
+          description: Invalid query parameter or limit out of bounds
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorResponse"
+        "403":
+          description: Missing or invalid Firebase App Check attestation token
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorResponse"
+        "504":
+          description: Upstream analytical store deadline exceeded
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorResponse"
+  /api/v1/freefloat/{ticker}:
+    get:
+      tags:
+        - MarketData
+      operationId: getFreeFloat
+      summary: Query masked free-float concentration tiers for a ticker
+      description: |
+        Returns aggregated institutional and retail concentration buckets derived from read-only registry views.
+        Individual retail shareholder PII is strictly excluded.
+      security:
+        - FirebaseAppCheck: []
+      parameters:
+        - $ref: "#/components/parameters/TickerPath"
+        - $ref: "#/components/parameters/PageLimit"
+      responses:
+        "200":
+          description: Masked free-float concentration buckets
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/FreeFloatResponse"
+        "400":
+          description: Invalid ticker format or query parameter
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorResponse"
+        "403":
+          description: Missing or invalid Firebase App Check attestation token
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorResponse"
+        "404":
+          description: Ticker not found
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorResponse"
+        "504":
+          description: Upstream deadline exceeded
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorResponse"
+  /api/v1/broker-flow/{ticker}:
+    get:
+      tags:
+        - MarketData
+      operationId: getBrokerFlow
+      summary: Query anonymized net broker-flow summaries for a ticker
+      description: Returns intraday anonymized net broker buy/sell volume and turnover summaries.
+      security:
+        - FirebaseAppCheck: []
+      parameters:
+        - $ref: "#/components/parameters/TickerPath"
+        - $ref: "#/components/parameters/PageLimit"
+      responses:
+        "200":
+          description: Anonymized net broker-flow summaries
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/BrokerFlowResponse"
+        "400":
+          description: Invalid ticker format or query parameter
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorResponse"
+        "403":
+          description: Missing or invalid Firebase App Check attestation token
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorResponse"
+        "404":
+          description: Ticker not found
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorResponse"
+        "504":
+          description: Upstream deadline exceeded
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorResponse"
+  /api/v1/watchlists:
+    get:
+      tags:
+        - InvestorState
+      operationId: listWatchlists
+      summary: List authenticated investor watchlists
+      security:
+        - FirebaseAppCheck: []
+          BearerOIDC: []
+      parameters:
+        - $ref: "#/components/parameters/PageLimit"
+      responses:
+        "200":
+          description: Owner-scoped list of watchlists
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/WatchlistListResponse"
+        "401":
+          description: Missing or invalid OIDC bearer token
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorResponse"
+        "403":
+          description: Missing or invalid Firebase App Check token
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorResponse"
+    post:
+      tags:
+        - InvestorState
+      operationId: createWatchlist
+      summary: Create an investor watchlist
+      security:
+        - FirebaseAppCheck: []
+          BearerOIDC: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/WatchlistCreateRequest"
+      responses:
+        "201":
+          description: Created watchlist with initial OCC version 1
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Watchlist"
+        "400":
+          description: Validation error (for example more than 50 tickers or invalid ticker symbol)
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorResponse"
+        "401":
+          description: Missing or invalid OIDC bearer token
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorResponse"
+        "403":
+          description: Missing or invalid Firebase App Check token
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorResponse"
+        "409":
+          description: Duplicate watchlist name for owner
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorResponse"
+    put:
+      tags:
+        - InvestorState
+      operationId: updateWatchlist
+      summary: Update an investor watchlist using optimistic concurrency control
+      security:
+        - FirebaseAppCheck: []
+          BearerOIDC: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/WatchlistUpdateRequest"
+      responses:
+        "200":
+          description: Updated watchlist with incremented OCC version
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Watchlist"
+        "400":
+          description: Validation error or ticker limit exceeded
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorResponse"
+        "401":
+          description: Missing or invalid OIDC bearer token
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorResponse"
+        "403":
+          description: Missing or invalid Firebase App Check token
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorResponse"
+        "404":
+          description: Watchlist not found for owner
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorResponse"
+        "409":
+          description: Optimistic concurrency version conflict
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorResponse"
+    delete:
+      tags:
+        - InvestorState
+      operationId: deleteWatchlist
+      summary: Delete an investor watchlist with optional OCC version check
+      security:
+        - FirebaseAppCheck: []
+          BearerOIDC: []
+      parameters:
+        - name: id
+          in: query
+          required: true
+          description: Identifier of the watchlist to delete.
+          schema:
+            type: string
+            minLength: 1
+            maxLength: 128
+        - name: version
+          in: query
+          required: true
+          description: Expected optimistic concurrency version integer.
+          schema:
+            type: integer
+            minimum: 1
+      responses:
+        "200":
+          description: Watchlist deleted
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/DeleteAck"
+        "401":
+          description: Missing or invalid OIDC bearer token
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorResponse"
+        "403":
+          description: Missing or invalid Firebase App Check token
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorResponse"
+        "404":
+          description: Watchlist not found for owner
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorResponse"
+        "409":
+          description: Optimistic concurrency version conflict
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorResponse"
+  /api/v1/alerts:
+    get:
+      tags:
+        - InvestorState
+      operationId: listAlerts
+      summary: List authenticated investor alert rules
+      security:
+        - FirebaseAppCheck: []
+          BearerOIDC: []
+      parameters:
+        - $ref: "#/components/parameters/PageLimit"
+      responses:
+        "200":
+          description: Owner-scoped list of alert rules
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/AlertRuleListResponse"
+        "401":
+          description: Missing or invalid OIDC bearer token
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorResponse"
+        "403":
+          description: Missing or invalid Firebase App Check token
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorResponse"
+    post:
+      tags:
+        - InvestorState
+      operationId: createAlert
+      summary: Create a threshold price or corporate-action alert rule
+      security:
+        - FirebaseAppCheck: []
+          BearerOIDC: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/AlertRuleCreateRequest"
+      responses:
+        "201":
+          description: Created alert rule with initial OCC version 1
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/AlertRule"
+        "400":
+          description: Invalid alert rule payload
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorResponse"
+        "401":
+          description: Missing or invalid OIDC bearer token
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorResponse"
+        "403":
+          description: Missing or invalid Firebase App Check token
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorResponse"
+        "409":
+          description: Conflicting alert rule or duplicate request
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorResponse"
+    put:
+      tags:
+        - InvestorState
+      operationId: updateAlert
+      summary: Update an investor alert rule using optimistic concurrency control
+      security:
+        - FirebaseAppCheck: []
+          BearerOIDC: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/AlertRuleUpdateRequest"
+      responses:
+        "200":
+          description: Updated alert rule with incremented OCC version
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/AlertRule"
+        "400":
+          description: Invalid alert rule payload
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorResponse"
+        "401":
+          description: Missing or invalid OIDC bearer token
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorResponse"
+        "403":
+          description: Missing or invalid Firebase App Check token
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorResponse"
+        "404":
+          description: Alert rule not found for owner
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorResponse"
+        "409":
+          description: Optimistic concurrency version conflict
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorResponse"
+    delete:
+      tags:
+        - InvestorState
+      operationId: deleteAlert
+      summary: Delete an investor alert rule with OCC version check
+      security:
+        - FirebaseAppCheck: []
+          BearerOIDC: []
+      parameters:
+        - name: id
+          in: query
+          required: true
+          description: Identifier of the alert rule to delete.
+          schema:
+            type: string
+            minLength: 1
+            maxLength: 128
+        - name: version
+          in: query
+          required: true
+          description: Expected optimistic concurrency version integer.
+          schema:
+            type: integer
+            minimum: 1
+      responses:
+        "200":
+          description: Alert rule deleted
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/DeleteAck"
+        "401":
+          description: Missing or invalid OIDC bearer token
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorResponse"
+        "403":
+          description: Missing or invalid Firebase App Check token
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorResponse"
+        "404":
+          description: Alert rule not found for owner
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorResponse"
+        "409":
+          description: Optimistic concurrency version conflict
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorResponse"
+  /api/v1/me/export:
+    get:
+      tags:
+        - Privacy
+      operationId: exportMe
+      summary: DSAR JSON export of authenticated investor records
+      description: |
+        Exports all owned watchlists and alert rules in structured JSON format.
+        Internal encrypted device push tokens are redacted from the export payload.
+      security:
+        - FirebaseAppCheck: []
+          BearerOIDC: []
+      responses:
+        "200":
+          description: DSAR JSON bundle for the authenticated investor
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/DsarExportResponse"
+        "401":
+          description: Missing or invalid OIDC bearer token
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorResponse"
+        "403":
+          description: Missing or invalid Firebase App Check token
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorResponse"
+        "404":
+          description: Investor profile has already been erased
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorResponse"
+  /api/v1/me:
+    delete:
+      tags:
+        - Privacy
+      operationId: deleteMe
+      summary: DSAR hard-delete cascade across watchlists, alert rules, and push tokens
+      description: |
+        Idempotently hard-deletes all watchlists, alert rules, and device push tokens owned by the authenticated subject.
+        Subsequent read requests return 404.
+      security:
+        - FirebaseAppCheck: []
+          BearerOIDC: []
+      responses:
+        "200":
+          description: Hard-delete cascade completed
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/DsarDeleteResponse"
+        "401":
+          description: Missing or invalid OIDC bearer token
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorResponse"
+        "403":
+          description: Missing or invalid Firebase App Check token
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorResponse"
+components:
+  securitySchemes:
+    FirebaseAppCheck:
+      type: apiKey
+      in: header
+      name: X-Firebase-AppCheck
+      description: Firebase App Check JWT attestation header (Play Integrity / App Attest).
+    BearerOIDC:
+      type: http
+      scheme: bearer
+      bearerFormat: JWT
+      description: Authenticated investor OIDC JWT bearer token.
+  parameters:
+    TickerPath:
+      name: ticker
+      in: path
+      required: true
+      description: Exchange ticker symbol matching ^[A-Z0-9]{1,8}$.
+      schema:
+        type: string
+        pattern: "^[A-Z0-9]{1,8}$"
+        examples:
+          - ACME
+          - NOVA
+          - HELIOS
+    PageLimit:
+      name: limit
+      in: query
+      required: false
+      description: Maximum page size (1..100).
+      schema:
+        type: integer
+        minimum: 1
+        maximum: 100
+        default: 50
+  schemas:
+    TickerSymbol:
+      type: string
+      pattern: "^[A-Z0-9]{1,8}$"
+      description: Validated synthetic ARCHIPELAGO-EX ticker symbol.
+    HealthStatus:
+      type: object
+      additionalProperties: false
+      required:
+        - status
+        - region
+        - ts_utc
+      properties:
+        status:
+          type: string
+          const: ok
+        region:
+          type: string
+        ts_utc:
+          type: string
+          format: date-time
+    ReadinessStatus:
+      type: object
+      additionalProperties: false
+      required:
+        - ready
+        - region
+        - degraded
+        - clickhouse_status
+        - atlas_status
+        - redis_status
+        - ts_utc
+      properties:
+        ready:
+          type: boolean
+        region:
+          type: string
+        degraded:
+          type: boolean
+        clickhouse_status:
+          type: string
+          enum:
+            - ok
+            - degraded
+            - unavailable
+        atlas_status:
+          type: string
+          enum:
+            - ok
+            - degraded
+            - unavailable
+        redis_status:
+          type: string
+          enum:
+            - ok
+            - unavailable
+        ts_utc:
+          type: string
+          format: date-time
+    HeatmapItem:
+      type: object
+      additionalProperties: false
+      required:
+        - ticker
+        - sector
+        - open_bp
+        - last_bp
+        - vol
+        - turnover_bp
+        - updated_at
+      properties:
+        ticker:
+          $ref: "#/components/schemas/TickerSymbol"
+        sector:
+          type: string
+        open_bp:
+          type: integer
+        last_bp:
+          type: integer
+        vol:
+          type: integer
+          minimum: 0
+        turnover_bp:
+          type: integer
+        updated_at:
+          type: string
+          format: date-time
+    HeatmapResponse:
+      type: object
+      additionalProperties: false
+      required:
+        - exchange
+        - stale
+        - stale_as_of
+        - items
+      properties:
+        exchange:
+          type: string
+          const: ARCHIPELAGO-EX
+        stale:
+          type: boolean
+        stale_as_of:
+          type:
+            - string
+            - "null"
+          format: date-time
+        items:
+          type: array
+          maxItems: 100
+          items:
+            $ref: "#/components/schemas/HeatmapItem"
+    FreeFloatBucket:
+      type: object
+      additionalProperties: false
+      required:
+        - tier_bucket
+        - holder_count
+        - share_pct
+      properties:
+        tier_bucket:
+          type: string
+        holder_count:
+          type: integer
+          minimum: 0
+        share_pct:
+          type: number
+          minimum: 0
+          maximum: 100
+    FreeFloatResponse:
+      type: object
+      additionalProperties: false
+      required:
+        - exchange
+        - ticker
+        - snapshot_date
+        - stale
+        - stale_as_of
+        - buckets
+      properties:
+        exchange:
+          type: string
+          const: ARCHIPELAGO-EX
+        ticker:
+          $ref: "#/components/schemas/TickerSymbol"
+        snapshot_date:
+          type: string
+          format: date
+        stale:
+          type: boolean
+        stale_as_of:
+          type:
+            - string
+            - "null"
+          format: date-time
+        buckets:
+          type: array
+          maxItems: 100
+          items:
+            $ref: "#/components/schemas/FreeFloatBucket"
+    BrokerFlowEntry:
+      type: object
+      additionalProperties: false
+      required:
+        - broker_bucket
+        - buy_vol
+        - sell_vol
+        - net_vol
+        - net_value_bp
+      properties:
+        broker_bucket:
+          type: string
+        buy_vol:
+          type: integer
+          minimum: 0
+        sell_vol:
+          type: integer
+          minimum: 0
+        net_vol:
+          type: integer
+        net_value_bp:
+          type: integer
+    BrokerFlowResponse:
+      type: object
+      additionalProperties: false
+      required:
+        - exchange
+        - ticker
+        - exchange_date
+        - stale
+        - stale_as_of
+        - flows
+      properties:
+        exchange:
+          type: string
+          const: ARCHIPELAGO-EX
+        ticker:
+          $ref: "#/components/schemas/TickerSymbol"
+        exchange_date:
+          type: string
+          format: date
+        stale:
+          type: boolean
+        stale_as_of:
+          type:
+            - string
+            - "null"
+          format: date-time
+        flows:
+          type: array
+          maxItems: 100
+          items:
+            $ref: "#/components/schemas/BrokerFlowEntry"
+    Watchlist:
+      type: object
+      additionalProperties: false
+      required:
+        - id
+        - owner_sub
+        - name
+        - tickers
+        - version
+        - updated_at
+      properties:
+        id:
+          type: string
+        owner_sub:
+          type: string
+        name:
+          type: string
+          minLength: 1
+          maxLength: 64
+        tickers:
+          type: array
+          minItems: 1
+          maxItems: 50
+          items:
+            $ref: "#/components/schemas/TickerSymbol"
+        version:
+          type: integer
+          minimum: 1
+        updated_at:
+          type: string
+          format: date-time
+    WatchlistListResponse:
+      type: object
+      additionalProperties: false
+      required:
+        - items
+      properties:
+        items:
+          type: array
+          maxItems: 100
+          items:
+            $ref: "#/components/schemas/Watchlist"
+    WatchlistCreateRequest:
+      type: object
+      additionalProperties: false
+      required:
+        - name
+        - tickers
+      properties:
+        name:
+          type: string
+          minLength: 1
+          maxLength: 64
+        tickers:
+          type: array
+          minItems: 1
+          maxItems: 50
+          items:
+            $ref: "#/components/schemas/TickerSymbol"
+    WatchlistUpdateRequest:
+      type: object
+      additionalProperties: false
+      required:
+        - id
+        - name
+        - tickers
+        - version
+      properties:
+        id:
+          type: string
+          minLength: 1
+          maxLength: 128
+        name:
+          type: string
+          minLength: 1
+          maxLength: 64
+        tickers:
+          type: array
+          minItems: 1
+          maxItems: 50
+          items:
+            $ref: "#/components/schemas/TickerSymbol"
+        version:
+          type: integer
+          minimum: 1
+          description: Optimistic concurrency control version expected on the server.
+    AlertRule:
+      type: object
+      additionalProperties: false
+      required:
+        - id
+        - owner_sub
+        - ticker
+        - rule_type
+        - threshold_bp
+        - active
+        - version
+        - updated_at
+      properties:
+        id:
+          type: string
+        owner_sub:
+          type: string
+        ticker:
+          $ref: "#/components/schemas/TickerSymbol"
+        rule_type:
+          type: string
+          enum:
+            - price_above
+            - price_below
+            - corporate_action
+        threshold_bp:
+          type: integer
+          minimum: 0
+        active:
+          type: boolean
+        version:
+          type: integer
+          minimum: 1
+        updated_at:
+          type: string
+          format: date-time
+    AlertRuleListResponse:
+      type: object
+      additionalProperties: false
+      required:
+        - items
+      properties:
+        items:
+          type: array
+          maxItems: 100
+          items:
+            $ref: "#/components/schemas/AlertRule"
+    AlertRuleCreateRequest:
+      type: object
+      additionalProperties: false
+      required:
+        - ticker
+        - rule_type
+        - threshold_bp
+      properties:
+        ticker:
+          $ref: "#/components/schemas/TickerSymbol"
+        rule_type:
+          type: string
+          enum:
+            - price_above
+            - price_below
+            - corporate_action
+        threshold_bp:
+          type: integer
+          minimum: 0
+        active:
+          type: boolean
+          default: true
+    AlertRuleUpdateRequest:
+      type: object
+      additionalProperties: false
+      required:
+        - id
+        - ticker
+        - rule_type
+        - threshold_bp
+        - active
+        - version
+      properties:
+        id:
+          type: string
+          minLength: 1
+          maxLength: 128
+        ticker:
+          $ref: "#/components/schemas/TickerSymbol"
+        rule_type:
+          type: string
+          enum:
+            - price_above
+            - price_below
+            - corporate_action
+        threshold_bp:
+          type: integer
+          minimum: 0
+        active:
+          type: boolean
+        version:
+          type: integer
+          minimum: 1
+          description: Optimistic concurrency control version expected on the server.
+    DeleteAck:
+      type: object
+      additionalProperties: false
+      required:
+        - deleted
+        - id
+      properties:
+        deleted:
+          type: boolean
+        id:
+          type: string
+    DsarExportResponse:
+      type: object
+      additionalProperties: false
+      required:
+        - exported_at
+        - owner_sub
+        - watchlists
+        - alerts
+        - push_tokens_count
+      properties:
+        exported_at:
+          type: string
+          format: date-time
+        owner_sub:
+          type: string
+        watchlists:
+          type: array
+          items:
+            $ref: "#/components/schemas/Watchlist"
+        alerts:
+          type: array
+          items:
+            $ref: "#/components/schemas/AlertRule"
+        push_tokens_count:
+          type: integer
+          minimum: 0
+    DsarDeleteResponse:
+      type: object
+      additionalProperties: false
+      required:
+        - deleted
+        - watchlists_deleted
+        - alerts_deleted
+        - push_tokens_deleted
+        - completed_at
+      properties:
+        deleted:
+          type: boolean
+        watchlists_deleted:
+          type: integer
+          minimum: 0
+        alerts_deleted:
+          type: integer
+          minimum: 0
+        push_tokens_deleted:
+          type: integer
+          minimum: 0
+        completed_at:
+          type: string
+          format: date-time
+    ErrorResponse:
+      type: object
+      additionalProperties: false
+      required:
+        - code
+        - message
+      properties:
+        code:
+          type: string
+        message:
+          type: string
+        request_id:
+          type: string

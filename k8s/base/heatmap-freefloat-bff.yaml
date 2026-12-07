@@ -1,0 +1,151 @@
+apiVersion: v1
+kind: ServiceAccount
+metadata:
+  name: heatmap-freefloat-bff
+  namespace: exchange-mobile-hub
+  annotations:
+    iam.gke.io/gcp-service-account: heatmap-freefloat-bff@example-exchange-hub.iam.gserviceaccount.com
+---
+apiVersion: v1
+kind: Service
+metadata:
+  name: heatmap-freefloat-bff
+  namespace: exchange-mobile-hub
+  annotations:
+    cloud.google.com/neg: '{"ingress": true}'
+  labels:
+    app.kubernetes.io/name: heatmap-freefloat-bff
+    app.kubernetes.io/component: rest-bff
+    app.kubernetes.io/part-of: exchange-mobile-investor-hub
+spec:
+  type: ClusterIP
+  selector:
+    app.kubernetes.io/name: heatmap-freefloat-bff
+  ports:
+    - name: http
+      port: 8081
+      targetPort: http
+      protocol: TCP
+---
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: heatmap-freefloat-bff
+  namespace: exchange-mobile-hub
+  labels:
+    app.kubernetes.io/name: heatmap-freefloat-bff
+    app.kubernetes.io/component: rest-bff
+    app.kubernetes.io/part-of: exchange-mobile-investor-hub
+spec:
+  selector:
+    matchLabels:
+      app.kubernetes.io/name: heatmap-freefloat-bff
+  template:
+    metadata:
+      labels:
+        app.kubernetes.io/name: heatmap-freefloat-bff
+        app.kubernetes.io/component: rest-bff
+        app.kubernetes.io/part-of: exchange-mobile-investor-hub
+    spec:
+      serviceAccountName: heatmap-freefloat-bff
+      automountServiceAccountToken: false
+      terminationGracePeriodSeconds: 20
+      securityContext:
+        runAsNonRoot: true
+        runAsUser: 10001
+        runAsGroup: 10001
+        fsGroup: 10001
+        seccompProfile:
+          type: RuntimeDefault
+      containers:
+        - name: heatmap-freefloat-bff
+          image: us-central1-docker.pkg.dev/example-exchange-hub/mobile/heatmap-freefloat-bff:v1.0.0
+          imagePullPolicy: IfNotPresent
+          ports:
+            - name: http
+              containerPort: 8081
+              protocol: TCP
+          env:
+            - name: REGION
+              value: "us-central1"
+            - name: REDIS_ADDR
+              value: "10.70.64.10:6379"
+            - name: ATLAS_PSC_VIP
+              value: "10.70.240.10"
+            - name: CLICKHOUSE_PSC_VIP
+              value: "10.70.240.20"
+            - name: LISTEN_ADDR
+              value: "0.0.0.0:8081"
+          securityContext:
+            allowPrivilegeEscalation: false
+            readOnlyRootFilesystem: true
+            runAsNonRoot: true
+            runAsUser: 10001
+            capabilities:
+              drop:
+                - ALL
+            seccompProfile:
+              type: RuntimeDefault
+          resources:
+            requests:
+              cpu: 500m
+              memory: 512Mi
+              ephemeral-storage: 256Mi
+            limits:
+              cpu: "2"
+              memory: 1Gi
+              ephemeral-storage: 512Mi
+          readinessProbe:
+            httpGet:
+              path: /api/v1/readyz
+              port: http
+            initialDelaySeconds: 5
+            periodSeconds: 5
+            timeoutSeconds: 2
+            failureThreshold: 3
+          livenessProbe:
+            httpGet:
+              path: /api/v1/healthz
+              port: http
+            initialDelaySeconds: 10
+            periodSeconds: 10
+            timeoutSeconds: 2
+            failureThreshold: 3
+          volumeMounts:
+            - name: tmp
+              mountPath: /tmp
+      volumes:
+        - name: tmp
+          emptyDir:
+            sizeLimit: 64Mi
+---
+apiVersion: autoscaling/v2
+kind: HorizontalPodAutoscaler
+metadata:
+  name: heatmap-freefloat-bff
+  namespace: exchange-mobile-hub
+spec:
+  scaleTargetRef:
+    apiVersion: apps/v1
+    kind: Deployment
+    name: heatmap-freefloat-bff
+  minReplicas: 2
+  maxReplicas: 16
+  metrics:
+    - type: Resource
+      resource:
+        name: cpu
+        target:
+          type: Utilization
+          averageUtilization: 70
+---
+apiVersion: policy/v1
+kind: PodDisruptionBudget
+metadata:
+  name: heatmap-freefloat-bff
+  namespace: exchange-mobile-hub
+spec:
+  minAvailable: 1
+  selector:
+    matchLabels:
+      app.kubernetes.io/name: heatmap-freefloat-bff
