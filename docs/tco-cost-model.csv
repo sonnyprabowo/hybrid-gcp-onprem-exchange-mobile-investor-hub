@@ -1,0 +1,11 @@
+plane,service,region_or_scope,sizing_assumption,monthly_usd_prod,monthly_usd_offline_ci,monthly_usd_sandbox_cap
+gcp,GKE Autopilot Clusters (gke-mobile-primary and gke-mobile-dr),us-central1 and us-east4,Dual-region Autopilot pods for delta-ws-gateway heatmap-freefloat-bff and push-alert-dispatcher,980.00,0.00,18.00
+gcp,Memorystore Redis (redis-mobile-primary and redis-mobile-dr),us-central1 and us-east4,2 x 2 GB STANDARD_HA instances in prod; BASIC 2 GB timed drill in sandbox,220.00,0.00,4.00
+gcp,Global External App LB Cloud CDN and Cloud Armor WAF,global,EXTERNAL_MANAGED Anycast LB with 3x5s health checks CDN caching and rate-limit WAF,190.00,0.00,3.00
+gcp,NCC Hub HA VPN Gateways Cloud Routers and Hybrid Sync,us-central1 and us-east4,1 NCC hub with 2 VPC spokes 2 HA VPN gateways (2-4 tunnels) and ~900 GB/mo GCP-to-On-Prem sync,240.00,0.00,6.00
+gcp,Private Service Connect VIPs and Split-Horizon Cloud DNS,us-central1 and us-east4,4 PSC forwarding rules (10.70/71.240.10 and .20) plus public and private DNS zones,80.00,0.00,2.00
+gcp,Cloud Storage BigQuery Pub/Sub KMS and FinOps Alerts,US (us-central1 and us-east4),CMEK 90d rotation 365d EOD GCS 30d BigQuery TTL Pub/Sub DLQ and $10/$25/$50 billing budgets,160.00,0.00,3.00
+ecosystem,ClickHouse Cloud Private PSC,us-central1 and us-east4,ReplicatedMergeTree dual-region PSC endpoints (ports 8443/9440) with 365d TTL and zero public allowlists,780.00,0.00,8.00
+ecosystem,MongoDB Atlas Private PSC,us-central1 and us-east4,Dedicated REPLICASET with TLS 1.3 CMEK continuous backup and dual-region PSC endpoints,540.00,0.00,6.00
+ecosystem,OSS Grafana LGTM Stack (Mimir Loki Tempo Alloy),gke-observability,In-cluster Helm deployment with 30d metrics/logs/traces retention inside private GKE namespaces,120.00,0.00,0.00
+onprem,Sovereign On-Prem FRR BGP+BFD Redpanda Ring and Registry Bridge,onprem-colocation (10.140.0.0/16),Dual FRR routers (ASN 65200) 24h local-NVMe Redpanda ring and read-only registry-mask-bridge (colocation sunk),0.00,0.00,0.00
